@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diář masáží</title>
+<meta name="theme-color" content="#2F5A4B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Diář masáží">
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: klidný, pečlivý, jako diář na recepci studia
+   IDEA: papírový objednávkový diář masérky – týden po hodinách
+   PICTURE: samotný kalendář s barevnými bloky klientů
+   COLOUR and TYPE: šalvějová zeleň + teplé tóny druhů masáží; Inter
+   LAYOUT: lišta, kalendář vlevo, dnešní klienti vpravo; na mobilu den */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F5F2,#131715);--card:light-dark(#FFFFFF,#1B201E);--ink:light-dark(#1E2522,#E6EBE8);--mute:light-dark(#56615B,#9DA8A2);
+--line:light-dark(#E2E6E0,#2B322F);--line2:light-dark(#EDEFEB,#222826);--acc:light-dark(#2F5A4B,#8CC5AB);--onacc:light-dark(#FFFFFF,#0E1E17);
+--soft:light-dark(#EAF3EE,#20302A);--field:light-dark(#FFFFFF,#151a18);--fl:light-dark(#C9D0C8,#3A433F);--warn:light-dark(#8A4B10,#F0B77C);--warnbg:light-dark(#FBF0E2,#33261A);--red:light-dark(#A33A2B,#F08B7C);
+--t0b:light-dark(#DDEBE3,#233A30);--t0l:light-dark(#2F5A4B,#8CC5AB);--t0i:light-dark(#173528,#D6EDE2);
+--t1b:light-dark(#F7E5D8,#3C2A1E);--t1l:light-dark(#9A4E22,#E9A37A);--t1i:light-dark(#552A0F,#F7DCCB);
+--t2b:light-dark(#E0E7F3,#1F2A3D);--t2l:light-dark(#34548A,#8EADE3);--t2i:light-dark(#1B3157,#D7E2F6);
+--t3b:light-dark(#EEE1EE,#33233A);--t3l:light-dark(#7A3F7E,#D39BD8);--t3i:light-dark(#43204A,#F0DDF2);
+--t4b:light-dark(#F3EBCF,#353019);--t4l:light-dark(#7C6512,#DCC06A);--t4i:light-dark(#433606,#F3E9C2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px max(2vw,14px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px;margin-right:6px}
+.tabs,.seg{display:flex;background:var(--line2);border-radius:10px;padding:3px}
+.tabs button,.seg button{border:0;background:transparent;border-radius:8px;height:38px;padding:0 14px;font-size:15px;color:var(--mute)}
+.tabs button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.sp{flex:1 1 10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--fl);background:var(--card);font-weight:600;font-size:15px;white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.btn.ic{width:44px;padding:0;font-size:20px}
+.btn.del{color:var(--red);border-color:transparent;background:transparent;padding:0 6px}
+.btn.del.armed{background:var(--red);color:var(--card)}
+.wrap{display:flex;flex-wrap:wrap;gap:20px;padding:20px max(2vw,14px);max-width:1600px;margin:0 auto;align-items:flex-start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.main{flex:999 1 620px}
+.side{flex:1 1 260px;max-width:100%;display:flex;flex-direction:column;gap:16px}
+@media(min-width:900px){.side{max-width:330px}}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.bar h1{font-size:20px;margin:0 6px;line-height:1.2;font-weight:650}
+.scroll{overflow-x:auto}
+.cal{display:grid;min-width:var(--mw,760px)}
+.dh{padding:8px 4px;text-align:center;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dh small{display:block;font-size:13px;color:var(--mute)}
+.dh b{display:inline-block;min-width:32px;line-height:32px;border-radius:16px;font-size:17px}
+.dh.today b{background:var(--acc);color:var(--onacc)}
+.hrs{position:relative}
+.hrs span{position:absolute;right:8px;font-size:13px;color:var(--mute);transform:translateY(-50%)}
+.col{position:relative;border-left:1px solid var(--line);cursor:copy;background-image:repeating-linear-gradient(to bottom,var(--line2) 0 1px,transparent 1px var(--hp))}
+.col.today{background-color:light-dark(#FAFCFA,#171c1a)}
+.ap{position:absolute;text-align:left;border:0;border-left:4px solid var(--l);border-radius:8px;background:var(--b);color:var(--i);padding:4px 7px;overflow:hidden;font-size:13px;line-height:1.3;cursor:pointer}
+.ap b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap.past{opacity:.72}
+.now{position:absolute;left:0;right:0;height:2px;background:var(--red);z-index:3;pointer-events:none}
+.now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--red)}
+.t0{--b:var(--t0b);--l:var(--t0l);--i:var(--t0i)}.t1{--b:var(--t1b);--l:var(--t1l);--i:var(--t1i)}.t2{--b:var(--t2b);--l:var(--t2l);--i:var(--t2i)}.t3{--b:var(--t3b);--l:var(--t3l);--i:var(--t3i)}.t4{--b:var(--t4b);--l:var(--t4l);--i:var(--t4i)}
+.box{padding:16px}
+.box h2{font-size:16px;margin:0 0 2px}
+.mut{color:var(--mute);font-size:14px}
+.row{display:flex;gap:12px;align-items:flex-start;width:100%;padding:10px 0;border:0;border-top:1px solid var(--line2);background:none;text-align:left}
+.row .tm{font-weight:650;color:var(--acc);width:48px;flex:none;font-size:15px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:3px;background:var(--l);flex:none;margin-top:7px}
+.empty{padding:16px 0;color:var(--mute);font-size:15px}
+.status{margin:0;padding:10px max(2vw,14px);background:var(--warnbg);color:var(--warn);font-size:14px}
+.status:empty{display:none}
+.sync{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--mute);white-space:nowrap}
+.sync i{width:9px;height:9px;border-radius:50%;background:var(--fl)}
+.sync[data-s=ok] i{background:light-dark(#2E8B57,#6FD39B)}.sync[data-s=ok]{color:var(--ink)}
+.sync[data-s=local] i,.sync[data-s=err] i{background:var(--warn)}.sync[data-s=local],.sync[data-s=err]{color:var(--warn)}
+body.out .top,body.out .wrap,body.out #status{display:none!important}
+.auth{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+.authc{width:min(420px,100%);padding:28px;display:flex;flex-direction:column;gap:14px}
+.authc h1{margin:0;font-size:26px;line-height:1.15}
+#af{display:flex;flex-direction:column;gap:12px}
+.alinks{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.lnk{border:0;background:none;color:var(--acc);font-weight:600;font-size:15px;min-height:44px;padding:0}
+.who{font-size:14px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){.who{display:none}}
+.help summary{cursor:pointer;min-height:28px}.help p,.help ol{font-size:14px;margin:8px 0}.help ol{padding-left:20px}
+/* klienti */
+.srch{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border:1px solid var(--fl);border-radius:10px;background:var(--field);flex:1 1 220px}
+.srch input{border:0;outline:0;background:transparent;flex:1;font-size:16px;height:40px}
+.cl{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;border:0;border-top:1px solid var(--line2);background:none;text-align:left}
+.cl[aria-current=true]{background:var(--soft)}
+.av{width:38px;height:38px;border-radius:50%;background:var(--soft);color:var(--acc);font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cl .n{font-weight:600}.cl .r{margin-left:auto;text-align:right;font-size:13px;color:var(--mute);white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--bg);border-radius:10px;padding:10px}
+.stats b{display:block;font-size:17px}
+.hist{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line2);font-size:15px}
+/* formulář */
+dialog{border:0;border-radius:16px;padding:0;width:min(600px,calc(100vw - 20px));max-height:calc(100dvh - 20px);background:var(--card);color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(15,22,19,.45)}
+.fm{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.fh{display:flex;align-items:center;justify-content:space-between}
+.fh h2{margin:0;font-size:22px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}
+label.f input,label.f select,label.f textarea{height:44px;padding:0 12px;border:1px solid var(--fl);border-radius:10px;background:var(--field);font-size:16px;font-weight:400;width:100%}
+label.f textarea{height:70px;padding:10px 12px;resize:vertical}
+.sug{list-style:none;margin:0;padding:6px;border:1px solid var(--fl);border-radius:12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.sug button{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:0;background:none;border-radius:8px;text-align:left;min-height:44px}
+.sug button:hover,.sug button:focus-visible{background:var(--soft)}
+.note{display:flex;gap:8px;align-items:flex-start;border-radius:10px;padding:10px 12px;font-size:14px}
+.note.ok{background:var(--soft)}.note.w{background:var(--warnbg);color:var(--warn)}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pills button{height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--fl);background:var(--card);font-size:15px}
+.pills button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
+.ff{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding-top:4px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:600px){.top .logo span{display:none}.bar h1{font-size:17px;width:100%;order:-1;margin:0}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--acc)"><path d="M12 21c-5-3-8-7-8-11a8 8 0 0 1 16 0c0 4-3 8-8 11z"/><path d="M12 21V9M12 13l-3-3M12 11l3-3"/></svg><span>Diář masáží</span></div>
+  <div class="tabs" role="group" aria-label="Sekce">
+    <button id="tabCal" aria-pressed="true">Kalendář</button>
+    <button id="tabCli" aria-pressed="false">Klienti</button>
+  </div>
+  <div class="sp"></div>
+  <span class="sync" id="sync" data-s="wait"><i></i><span id="syncT">Připojuji…</span></span>
+  <span class="who mut" id="who"></span><button class="btn" id="logout">Odhlásit</button>
+  <button class="btn pri" id="newBtn">+ Nový termín</button>
+</header>
+<p class="status" id="status" role="status"></p>
+
+<div class="wrap" id="vCal">
+  <section class="card main" aria-label="Kalendář">
+    <div class="bar">
+      <button class="btn ic" id="prev" aria-label="Předchozí">‹</button>
+      <button class="btn ic" id="next" aria-label="Další">›</button>
+      <button class="btn" id="todayBtn">Dnes</button>
+      <h1 id="range"></h1>
+      <div class="sp"></div>
+      <div class="seg" role="group" aria-label="Zobrazení">
+        <button id="mDay" aria-pressed="false">Den</button>
+        <button id="mWeek" aria-pressed="true">Týden</button>
+      </div>
+    </div>
+    <div class="scroll"><div class="cal" id="cal"></div></div>
+  </section>
+  <aside class="side">
+    <div class="card box"><h2 id="todayTitle">Dnes</h2><div class="mut" id="todaySum"></div><div id="todayList"></div></div>
+    <div class="card box"><h2>Nejbližší termíny</h2><div id="upList"></div></div>
+    <details class="card box help"><summary><b>Telefon i počítač</b></summary>
+      <p>Co zapíšete na telefonu, uvidíte hned i na počítači – a naopak. Stačí se na obou přihlásit stejným e-mailem a heslem.</p>
+      <p><b>Ikona na plochu telefonu:</b> iPhone – v Safari tlačítko Sdílet → Přidat na plochu. Android – v Chrome menu ⋮ → Přidat na plochu.</p>
+      <p class="mut">Vaše data vidíte jen vy, ostatní uživatelé mají každý svůj vlastní diář.</p>
+    </details>
+  </aside>
+</div>
+
+<div class="wrap" id="vCli" hidden>
+  <section class="card main" aria-label="Seznam klientů" style="flex-basis:420px">
+    <div class="bar">
+      <h1>Klienti <span class="mut" id="cliCount"></span></h1>
+      <label class="srch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Jméno, příjmení nebo telefon" aria-label="Hledat klienta"></label>
+      <button class="btn" id="newCli">+ Nový klient</button>
+    </div>
+    <div id="cliList"></div>
+  </section>
+  <aside class="card side box" id="cliDetail" style="flex:1 1 340px;max-width:none"></aside>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+  <form class="fm" id="fm" novalidate>
+    <div class="fh"><h2 id="dlgT">Nový termín</h2><button type="button" class="btn ic" id="dlgX" aria-label="Zavřít" style="border:0">×</button></div>
+    <div class="g2">
+      <label class="f">Jméno<input id="fFirst" autocomplete="off" required></label>
+      <label class="f">Příjmení<input id="fLast" autocomplete="off"></label>
+    </div>
+    <label class="f">Telefonní číslo<input id="fTel" type="tel" autocomplete="off" placeholder="+420 777 123 456"></label>
+    <ul class="sug" id="sug" hidden aria-label="Uložení klienti"></ul>
+    <div class="note ok" id="known" hidden></div>
+    <div class="g3">
+      <label class="f">Datum<input id="fDate" type="date" required></label>
+      <label class="f">Začátek<input id="fTime" type="time" step="300" required></label>
+      <label class="f">Délka<select id="fDur"><option value="30">30 min</option><option value="45">45 min</option><option value="60" selected>60 min</option><option value="75">75 min</option><option value="90">90 min</option><option value="120">120 min</option></select></label>
+    </div>
+    <div class="note w" id="clash" hidden></div>
+    <div><div style="font-size:14px;font-weight:600;margin-bottom:6px">Druh masáže</div><div class="pills" id="types"></div></div>
+    <label class="f">Poznámka k termínu<textarea id="fNote" placeholder="např. bolest zad, alergie na oleje…"></textarea></label>
+    <p class="note w" id="err" hidden style="margin:0"></p>
+    <div class="ff">
+      <button type="button" class="btn del" id="fDel" hidden>Smazat termín</button>
+      <div class="sp"></div>
+      <button type="button" class="btn" id="fCancel">Zrušit</button>
+      <button type="submit" class="btn pri">Uložit termín</button>
+    </div>
+  </form>
+</dialog>
+<main id="auth" class="auth" hidden>
+  <div class="card authc">
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--acc)"><path d="M12 21c-5-3-8-7-8-11a8 8 0 0 1 16 0c0 4-3 8-8 11z"/><path d="M12 21V9M12 13l-3-3M12 11l3-3"/></svg>Diář masáží</div>
+    <h1 id="aT">Přihlášení</h1>
+    <p class="mut" id="aSub" style="margin:0">Vaše termíny a klienti – stejné na telefonu i na počítači.</p>
+    <form id="af" novalidate>
+      <label class="f" id="aEmailL">E-mail<input id="aEmail" type="email" autocomplete="email" inputmode="email"></label>
+      <label class="f" id="aPassL">Heslo<input id="aPass" type="password" autocomplete="current-password"></label>
+      <p class="note w" id="aErr" hidden style="margin:0"></p>
+      <p class="note ok" id="aOk" hidden style="margin:0"></p>
+      <button class="btn pri" type="submit" id="aSubmit">Přihlásit se</button>
+    </form>
+    <div class="alinks"><button type="button" class="lnk" id="aSwitch">Nemáte účet? Zaregistrujte se</button><button type="button" class="lnk" id="aForgot">Zapomenuté heslo</button></div>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x};
+const monday=d=>addD(d,-((d.getDay()+6)%7));
+const toMin=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return h*60+(m||0)};
+const fromMin=m=>Math.floor(m/60)+':'+pad(m%60);
+const telKey=t=>String(t||'').replace(/\D/g,'').slice(-9);
+const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const DN=['Po','Út','St','Čt','Pá','So','Ne'],DL=['pondělí','úterý','středa','čtvrtek','pátek','sobota','neděle'];
+const MG=['ledna','února','března','dubna','května','června','července','srpna','září','října','listopadu','prosince'];
+const dshort=d=>d.getDate()+'. '+(d.getMonth()+1)+'.';
+const dlong=d=>DL[(d.getDay()+6)%7]+' '+d.getDate()+'. '+MG[d.getMonth()];
+const TYPES=['Klasická','Relaxační','Sportovní','Lávové kameny','Reflexní'];
+const tcls=t=>{const i=TYPES.indexOf(t);if(i>=0)return 't'+i;let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))%5;return 't'+h};
+const HP=56;
+let clients={},appts={},view='cal',mode=innerWidth<700?'day':'week',cur=new Date(),selCli=null,editing=null,pickedCid=null,fType='Klasická',col=null,local=false;
+
+/* ---------- úložiště: Supabase ---------- */
+const status=t=>{$('#status').textContent=t};
+const nid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function apply(id,v){if(!v){delete clients[id];delete appts[id];return}if(v.kind==='c')clients[id]=v;else if(v.kind==='a')appts[id]=v}
+let sb=null,me=null,chan=null,recovering=false,pending=0;
+function sync(s,t){$('#sync').dataset.s=s;$('#syncT').textContent=t}
+async function put(id,v){apply(id,v);render();pending++;sync('ok','Ukládám…');
+  const{error}=await sb.from('items').upsert({user_id:me.id,id,kind:v.kind,data:v,updated_at:new Date().toISOString()},{onConflict:'user_id,id'});
+  pending--;if(error){sync('err','Neuloženo');toast('Uložení se nepovedlo – zkontrolujte internet a zkuste to znovu.');return false}
+  if(!pending)sync('ok','Synchronizováno');return true}
+async function del(id){apply(id,null);render();
+  const{error}=await sb.from('items').delete().eq('user_id',me.id).eq('id',id);
+  if(error){toast('Smazání se nepovedlo – zkontrolujte internet.');loadAll()}}
+let loading=null;
+async function loadAll(){if(!me)return;if(loading)return loading;
+  loading=(async()=>{let all=[],from=0;
+    for(;;){const{data,error}=await sb.from('items').select('id,data').eq('user_id',me.id).range(from,from+999);
+      if(error){sync('err','Nepřipojeno');status('Data se nepodařilo načíst. Zkontrolujte připojení k internetu.');return}
+      all=all.concat(data);if(data.length<1000)break;from+=1000}
+    clients={};appts={};all.forEach(r=>apply(r.id,r.data));status('');sync('ok','Synchronizováno');render()})();
+  try{await loading}finally{loading=null}}
+function listen(){if(chan)sb.removeChannel(chan);sync('wait','Připojuji…');
+  chan=sb.channel('diar-'+me.id)
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'items',filter:'user_id=eq.'+me.id},p=>{if(p.new&&p.new.data){apply(p.new.id,p.new.data);render()}})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'items',filter:'user_id=eq.'+me.id},p=>{if(p.new&&p.new.data){apply(p.new.id,p.new.data);render()}})
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'items'},p=>{if(p.old&&p.old.id&&(!p.old.user_id||p.old.user_id===me.id)){apply(p.old.id,null);render()}})
+    .subscribe(s=>{if(s==='SUBSCRIBED')loadAll();else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){if(me)sync('err','Odpojeno')}});}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)loadAll()});
+addEventListener('online',()=>{if(me)listen()});
+
+/* ---------- přihlášení ---------- */
+let aMode='login';
+const AM={login:['Přihlášení','Přihlásit se'],signup:['Nový účet','Vytvořit účet'],forgot:['Zapomenuté heslo','Poslat odkaz'],recover:['Nové heslo','Uložit heslo']};
+function showAuth(m){document.body.classList.add('out');$('#auth').hidden=false;aMode=m;
+  if(m==='setup'){$('#aT').textContent='Aplikace ještě není nastavená';$('#af').hidden=true;$('.alinks').hidden=true;
+    $('#aSub').textContent='Doplňte adresu a klíč projektu Supabase do souboru config.js (viz NAVOD.md).';return}
+  $('#aT').textContent=AM[m][0];$('#aSubmit').textContent=AM[m][1];$('#aErr').hidden=true;$('#aOk').hidden=true;
+  $('#aEmailL').hidden=m==='recover';$('#aPassL').hidden=m==='forgot';
+  $('#aPass').autocomplete=m==='login'?'current-password':'new-password';
+  $('#aSwitch').textContent=m==='login'?'Nemáte účet? Zaregistrujte se':'Zpět na přihlášení';$('#aForgot').hidden=m!=='login'}
+const czErr=e=>{const m=String(e&&e.message||e);
+  if(/Invalid login/i.test(m))return 'Špatný e-mail nebo heslo.';
+  if(/not confirmed/i.test(m))return 'E-mail ještě není potvrzený – klikněte na odkaz, který vám přišel e-mailem.';
+  if(/already registered|already been registered/i.test(m))return 'Tento e-mail už má účet – přihlaste se.';
+  if(/least 6|Password should/i.test(m))return 'Heslo musí mít aspoň 6 znaků.';
+  if(/rate limit|too many/i.test(m))return 'Příliš mnoho pokusů. Zkuste to za chvíli.';
+  if(/fetch|network/i.test(m))return 'Nepodařilo se spojit se serverem. Zkontrolujte internet.';
+  return 'Něco se nepovedlo: '+m};
+$('#af').onsubmit=async e=>{e.preventDefault();const email=$('#aEmail').value.trim(),pw=$('#aPass').value,b=$('#aSubmit');
+  const err=m=>{$('#aErr').textContent=m;$('#aErr').hidden=false},ok=m=>{$('#aOk').textContent=m;$('#aOk').hidden=false};
+  $('#aErr').hidden=true;$('#aOk').hidden=true;
+  if(aMode!=='recover'&&!/^\S+@\S+\.\S+$/.test(email))return err('Zadejte platný e-mail.');
+  if(aMode!=='forgot'&&pw.length<6)return err('Heslo musí mít aspoň 6 znaků.');
+  const back=location.origin+location.pathname;b.disabled=true;
+  try{
+    if(aMode==='login'){const{error}=await sb.auth.signInWithPassword({email,password:pw});if(error)throw error}
+    else if(aMode==='signup'){const{data,error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:back}});if(error)throw error;
+      if(!data.session)ok('Hotovo! Poslali jsme vám e-mail – klikněte v něm na odkaz pro potvrzení a pak se přihlaste.')}
+    else if(aMode==='forgot'){const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:back});if(error)throw error;ok('Pokud k e-mailu existuje účet, přišel vám odkaz pro nastavení nového hesla.')}
+    else if(aMode==='recover'){const{error}=await sb.auth.updateUser({password:pw});if(error)throw error;recovering=false;toast('Heslo změněno');const{data}=await sb.auth.getSession();setSession(data.session)}
+  }catch(x){err(czErr(x))}finally{b.disabled=false}};
+$('#aSwitch').onclick=()=>showAuth(aMode==='login'?'signup':'login');
+$('#aForgot').onclick=()=>showAuth('forgot');
+$('#logout').onclick=async()=>{await sb.auth.signOut();setSession(null)};
+function setSession(s){if(recovering)return;const u=s&&s.user;if(u&&me&&u.id===me.id)return;me=u||null;
+  if(me){document.body.classList.remove('out');$('#auth').hidden=true;$('#who').textContent=me.email||'';$('#aPass').value='';listen();render()}
+  else{if(chan){sb.removeChannel(chan);chan=null}clients={};appts={};showAuth('login')}}
+async function init(){const cfg=window.DIAR_CONFIG||{};
+  if(!window.supabase||!cfg.url||/VAS-PROJEKT/.test(cfg.url)){showAuth('setup');return}
+  sb=supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  sb.auth.onAuthStateChange((ev,session)=>{setTimeout(()=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;showAuth('recover');return}setSession(session)},0)});
+  const{data}=await sb.auth.getSession();setSession(data.session)}
+
+/* ---------- pomocné ---------- */
+const apList=()=>Object.entries(appts).map(([id,a])=>Object.assign({id},a));
+const nameOf=a=>{const c=clients[a.clientId];return c?(c.first+' '+(c.last||'')).trim():((a.first||'')+' '+(a.last||'')).trim()};
+const telOf=a=>{const c=clients[a.clientId];return c&&c.phone?c.phone:a.phone||''};
+const ini=c=>((c.first||'?')[0]+((c.last||'')[0]||'')).toUpperCase();
+const endOf=a=>fromMin(toMin(a.start)+(+a.dur||60));
+const isPast=a=>new Date(parse(a.date).getTime()+(toMin(a.start)+(+a.dur||60))*60000)<new Date();
+function cliStats(cid){const l=apList().filter(a=>a.clientId===cid).sort((x,y)=>(x.date+x.start).localeCompare(y.date+y.start));
+  const past=l.filter(isPast),fut=l.filter(a=>!isPast(a));const cnt={};past.forEach(a=>cnt[a.type]=(cnt[a.type]||0)+1);
+  return{all:l,past,fut,last:past[past.length-1],next:fut[0],fav:Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]}}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+function arm(btn,label,fn){btn.onclick=()=>{if(btn.classList.contains('armed')){fn();return}btn.classList.add('armed');btn.textContent='Opravdu smazat?';setTimeout(()=>{btn.classList.remove('armed');btn.textContent=label},4000)}}
+
+/* ---------- kalendář ---------- */
+function layout(list){list.sort((a,b)=>toMin(a.start)-toMin(b.start));let cl=[],end=-1;const fl=()=>{const ln=[];cl.forEach(a=>{const s=toMin(a.start);let i=ln.findIndex(e=>e<=s);if(i<0){i=ln.length;ln.push(0)}ln[i]=s+(+a.dur||60);a._l=i});cl.forEach(a=>a._n=ln.length);cl=[];end=-1};
+  list.forEach(a=>{const s=toMin(a.start);if(cl.length&&s>=end)fl();cl.push(a);end=Math.max(end,s+(+a.dur||60))});if(cl.length)fl();return list}
+function renderCal(){
+  const start=mode==='week'?monday(cur):new Date(cur.getFullYear(),cur.getMonth(),cur.getDate());
+  const n=mode==='week'?7:1,days=[...Array(n)].map((_,i)=>addD(start,i)),today=ymd(new Date());
+  $('#range').textContent=mode==='week'?dshort(days[0])+' – '+dshort(days[6])+' '+days[6].getFullYear():dlong(start)+' '+start.getFullYear();
+  $('#mDay').setAttribute('aria-pressed',mode==='day');$('#mWeek').setAttribute('aria-pressed',mode==='week');
+  const keys=days.map(ymd),list=apList().filter(a=>keys.includes(a.date));
+  let h0=7,h1=21;list.forEach(a=>{h0=Math.min(h0,Math.floor(toMin(a.start)/60));h1=Math.max(h1,Math.ceil((toMin(a.start)+(+a.dur||60))/60))});
+  const H=(h1-h0)*HP,cal=$('#cal');
+  cal.style.gridTemplateColumns='52px repeat('+n+',minmax(0,1fr))';cal.style.setProperty('--mw',n===7?'760px':'0px');cal.style.setProperty('--hp',HP+'px');
+  let h='<div style="border-bottom:1px solid var(--line)"></div>';
+  days.forEach(d=>{const k=ymd(d);h+='<div class="dh'+(k===today?' today':'')+'"><small>'+DN[(d.getDay()+6)%7]+'</small><b>'+d.getDate()+'</b></div>'});
+  h+='<div class="hrs" style="height:'+(H+8)+'px">';for(let i=h0+1;i<h1;i++)h+='<span style="top:'+((i-h0)*HP)+'px">'+i+':00</span>';h+='</div>';
+  const nowM=new Date().getHours()*60+new Date().getMinutes();
+  days.forEach(d=>{const k=ymd(d);h+='<div class="col'+(k===today?' today':'')+'" data-date="'+k+'" data-h0="'+h0+'" style="height:'+(H+8)+'px" title="Klikněte do volného místa pro nový termín">';
+    if(k===today&&nowM>=h0*60&&nowM<=h1*60)h+='<div class="now" style="top:'+((nowM-h0*60)/60*HP)+'px"></div>';
+    layout(list.filter(a=>a.date===k)).forEach(a=>{const top=(toMin(a.start)-h0*60)/60*HP,ht=Math.max(22,(+a.dur||60)/60*HP-3),w=100/a._n;
+      h+='<button class="ap '+tcls(a.type)+(isPast(a)?' past':'')+'" data-id="'+esc(a.id)+'" style="top:'+(top+1)+'px;height:'+ht+'px;left:calc('+(w*a._l)+'% + 3px);width:calc('+w+'% - 6px)" aria-label="'+esc(a.start+'–'+endOf(a)+' '+nameOf(a)+', '+a.type)+'">'
+        +'<span>'+esc(a.start+'–'+endOf(a))+'</span><b>'+esc(nameOf(a))+'</b>'+(ht>50?'<span>'+esc(a.type)+'</span>':'')+'</button>'});
+    h+='</div>'});
+  cal.innerHTML=h;
+  // dnes + nejbližší
+  const td=apList().filter(a=>a.date===today).sort((x,y)=>toMin(x.start)-toMin(y.start));
+  $('#todayTitle').textContent='Dnes · '+dlong(new Date());
+  const mins=td.reduce((s,a)=>s+(+a.dur||60),0);
+  $('#todaySum').textContent=td.length?td.length+' '+(td.length===1?'klient':td.length<5?'klienti':'klientů')+' · '+Math.floor(mins/60)+' h'+(mins%60?' '+mins%60+' min':''):'';
+  $('#todayList').innerHTML=td.length?td.map(a=>rowHtml(a)).join(''):'<div class="empty">Dnes nemáte žádný termín.</div>';
+  const up=apList().filter(a=>a.date>today).sort((x,y)=>(x.date+x.start.padStart(5,'0')).localeCompare(y.date+y.start.padStart(5,'0'))).slice(0,6);
+  $('#upList').innerHTML=up.length?up.map(a=>rowHtml(a,true)).join(''):'<div class="empty">Žádné další termíny.</div>';
+}
+function rowHtml(a,withDate){return '<button class="row '+tcls(a.type)+'" data-id="'+esc(a.id)+'"><span class="tm">'+esc(a.start)+'</span><span class="dot"></span><span><b style="display:block">'+esc(nameOf(a))+'</b><span class="mut">'+(withDate?esc(dlong(parse(a.date)))+' · ':'')+esc(a.type)+' · '+esc(a.dur)+' min'+(telOf(a)?' · '+esc(telOf(a)):'')+'</span></span></button>'}
+
+/* ---------- klienti ---------- */
+function renderCli(){
+  const q=fold($('#q').value).replace(/\s/g,''),qt=$('#q').value.replace(/\D/g,'');
+  const all=Object.entries(clients).map(([id,c])=>Object.assign({id},c)).sort((a,b)=>(a.last||a.first).localeCompare(b.last||b.first,'cs'));
+  const l=all.filter(c=>!q||fold(c.first+c.last).replace(/\s/g,'').includes(q)||fold(c.last+c.first).replace(/\s/g,'').includes(q)||(qt.length>2&&String(c.phone).replace(/\D/g,'').includes(qt)));
+  $('#cliCount').textContent='('+all.length+')';
+  $('#cliList').innerHTML=l.length?l.map(c=>{const s=cliStats(c.id);return '<button class="cl" data-cid="'+esc(c.id)+'" aria-current="'+(c.id===selCli)+'"><span class="av">'+esc(ini(c))+'</span><span><span class="n">'+esc((c.first+' '+(c.last||'')).trim())+'</span><br><span class="mut">'+esc(c.phone||'bez telefonu')+'</span></span><span class="r">'+s.past.length+'× u vás'+(s.next?'<br>další '+esc(dshort(parse(s.next.date))):'')+'</span></button>'}).join('')
+    :'<div class="empty" style="padding:16px">'+(all.length?'Nikdo neodpovídá hledání.':'Zatím nemáte žádné klienty. Uloží se sami při prvním termínu.')+'</div>';
+  const d=$('#cliDetail');
+  if(selCli==='new'||(selCli&&clients[selCli])){const c=selCli==='new'?{first:'',last:'',phone:'',note:''}:clients[selCli],s=selCli==='new'?null:cliStats(selCli);
+    d.innerHTML='<h2 style="font-size:20px">'+(s?esc((c.first+' '+(c.last||'')).trim()):'Nový klient')+'</h2>'
+     +(s&&c.phone?'<a href="tel:'+esc(String(c.phone).replace(/[^\d+]/g,''))+'" style="color:var(--acc);font-weight:600">'+esc(c.phone)+'</a>':'')
+     +(s?'<div class="stats"><div><b>'+s.past.length+'×</b><span class="mut">návštěv</span></div><div><b>'+esc(s.last?dshort(parse(s.last.date)):'–')+'</b><span class="mut">naposledy</span></div><div><b>'+esc(s.fav||'–')+'</b><span class="mut">nejčastěji</span></div></div>':'')
+     +'<form id="cf" style="display:flex;flex-direction:column;gap:10px"><div class="g2"><label class="f">Jméno<input id="cFirst" value="'+esc(c.first)+'"></label><label class="f">Příjmení<input id="cLast" value="'+esc(c.last)+'"></label></div>'
+     +'<label class="f">Telefon<input id="cTel" type="tel" value="'+esc(c.phone)+'"></label><label class="f">Poznámka ke klientovi<textarea id="cNote" placeholder="zdravotní omezení, oblíbený olej…">'+esc(c.note)+'</textarea></label>'
+     +'<div class="ff" style="justify-content:flex-start">'+(s?'<button type="button" class="btn pri" id="cBook">Objednat</button>':'')+'<button type="submit" class="btn'+(s?'':' pri')+'">Uložit údaje</button><div class="sp"></div>'+(s?'<button type="button" class="btn del" id="cDel">Smazat klienta</button>':'')+'</div></form>'
+     +(s?'<div><h2>Termíny</h2>'+(s.all.length?s.all.slice().reverse().map(a=>'<button class="hist row" data-id="'+esc(a.id)+'" style="display:flex"><span>'+esc(dshort(parse(a.date))+' '+parse(a.date).getFullYear()+' · '+a.start)+(isPast(a)?'':' <b style="color:var(--acc)">· plánováno</b>')+'</span><span class="mut">'+esc(a.type+' · '+a.dur+' min')+'</span></button>').join(''):'<div class="empty">Zatím žádné termíny.</div>')+'</div>':'');
+    $('#cf').onsubmit=async e=>{e.preventDefault();const first=$('#cFirst').value.trim(),last=$('#cLast').value.trim(),phone=$('#cTel').value.trim();
+      if(!first&&!last){toast('Vyplňte jméno');return}
+      const id=selCli==='new'?nid('c'):selCli;selCli=id;await put(id,Object.assign({kind:'c',created:Date.now()},clients[id]||{},{first,last,phone,note:$('#cNote').value.trim()}));toast('Klient uložen')};
+    if(s){$('#cBook').onclick=()=>openForm(null,{cid:selCli});
+      arm($('#cDel'),'Smazat klienta',async()=>{const id=selCli,fut=s.fut;selCli=null;for(const a of fut)await del(a.id);await del(id);toast('Klient smazán'+(fut.length?' i s budoucími termíny':''))})}
+  }else d.innerHTML='<h2>Karta klienta</h2><p class="mut" style="margin:0">Vyberte klienta ze seznamu. Uvidíte jeho telefon, poznámky a všechny návštěvy.</p>';
+}
+
+/* ---------- formulář termínu ---------- */
+const dlg=$('#dlg');
+function setType(t){fType=t;$('#types').innerHTML=TYPES.map(x=>'<button type="button" aria-pressed="'+(x===t)+'" data-t="'+esc(x)+'">'+esc(x)+'</button>').join('')}
+function openForm(id,pre){editing=id;const a=id?appts[id]:null;pre=pre||{};
+  $('#dlgT').textContent=a?'Upravit termín':'Nový termín';$('#err').hidden=true;
+  const c=a?clients[a.clientId]:pre.cid?clients[pre.cid]:null;pickedCid=c?(a?a.clientId:pre.cid):null;
+  $('#fFirst').value=c?c.first:a?a.first:'';$('#fLast').value=c?c.last||'':a?a.last||'':'';$('#fTel').value=c?c.phone||'':a?a.phone||'':'';
+  $('#fDate').value=a?a.date:pre.date||ymd(view==='cal'&&mode==='day'?cur:new Date());
+  let t=a?a.start:pre.time;if(!t){const m=Math.ceil((new Date().getHours()*60+new Date().getMinutes())/30)*30;t=m>=8*60&&m<=19*60?fromMin(m):'9:00'}
+  $('#fTime').value=t.padStart(5,'0');$('#fDur').value=a?String(a.dur):'60';$('#fNote').value=a?a.note||'':'';
+  setType(a?a.type:(c&&cliStats(pickedCid).fav)||'Klasická');
+  $('#fDel').hidden=!a;$('#fDel').classList.remove('armed');$('#fDel').textContent='Smazat termín';
+  $('#sug').hidden=true;showKnown();checkClash();dlg.showModal();if(!a&&!c)$('#fFirst').focus()}
+function showKnown(){const k=$('#known');if(pickedCid&&clients[pickedCid]){const s=cliStats(pickedCid),c=clients[pickedCid];
+  k.innerHTML='<span>✓</span><span><b>Známý klient</b> – údaje doplněny. '+(s.last?'Naposledy '+esc(dshort(parse(s.last.date))+' '+parse(s.last.date).getFullYear())+', celkem '+s.past.length+'×.':'Zatím bez proběhlé návštěvy.')+(c.note?'<br>Poznámka: '+esc(c.note):'')+'</span>';k.hidden=false}else k.hidden=true}
+function suggest(){if(pickedCid){$('#sug').hidden=true;return}
+  const f=fold($('#fFirst').value.trim()),l=fold($('#fLast').value.trim()),t=$('#fTel').value.replace(/\D/g,'');
+  if(!f&&!l&&t.length<3){$('#sug').hidden=true;return}
+  const m=Object.entries(clients).filter(([id,c])=>(!f||fold(c.first).startsWith(f)||fold(c.last).startsWith(f))&&(!l||fold(c.last).startsWith(l))&&(t.length<3||String(c.phone).replace(/\D/g,'').includes(t))).slice(0,5);
+  $('#sug').innerHTML=m.map(([id,c])=>{const s=cliStats(id);return '<li><button type="button" data-cid="'+esc(id)+'"><span class="av">'+esc(ini(c))+'</span><span><b>'+esc((c.first+' '+(c.last||'')).trim())+'</b><br><span class="mut">'+esc(c.phone||'bez telefonu')+' · '+s.past.length+'× u vás</span></span></button></li>'}).join('');
+  $('#sug').hidden=!m.length}
+function checkClash(){const d=$('#fDate').value,s=toMin($('#fTime').value),e=s+(+$('#fDur').value);
+  const x=apList().filter(a=>a.id!==editing&&a.date===d&&toMin(a.start)<e&&toMin(a.start)+(+a.dur||60)>s);
+  $('#clash').hidden=!x.length;$('#clash').textContent=x.length?'Pozor, v tuto dobu už máte: '+x.map(a=>nameOf(a)+' '+a.start+'–'+endOf(a)).join(', '):''}
+function match(first,last,phone){const k=telKey(phone);
+  if(k.length===9){const f=Object.entries(clients).find(([id,c])=>telKey(c.phone)===k);if(f)return f[0]}
+  const f=Object.entries(clients).find(([id,c])=>fold(c.first)===fold(first)&&fold(c.last)===fold(last)&&(!c.phone||!phone));return f?f[0]:null}
+$('#fm').onsubmit=async e=>{e.preventDefault();
+  const first=$('#fFirst').value.trim(),last=$('#fLast').value.trim(),phone=$('#fTel').value.trim(),date=$('#fDate').value,time=$('#fTime').value;
+  const err=m=>{$('#err').textContent=m;$('#err').hidden=false};
+  if(!first)return err('Vyplňte jméno klienta.');if(!date||!time)return err('Vyberte datum a čas.');
+  if(phone&&telKey(phone).length<9)return err('Telefonní číslo vypadá neúplně – zkontrolujte ho.');
+  let cid=pickedCid&&clients[pickedCid]?pickedCid:match(first,last,phone);
+  if(!cid){cid=nid('c');if(!await put(cid,{kind:'c',first,last,phone,note:'',created:Date.now()}))return}
+  else{const c=clients[cid];if(c.first!==first||(c.last||'')!==last||(phone&&c.phone!==phone))await put(cid,Object.assign({},c,{first,last,phone:phone||c.phone}))}
+  const id=editing||nid('a'),old=editing?appts[editing]:{};
+  const start=fromMin(toMin(time));
+  if(!await put(id,{kind:'a',clientId:cid,first,last,phone,date,start,dur:+$('#fDur').value,type:fType,note:$('#fNote').value.trim(),created:old.created||Date.now()}))return;
+  dlg.close();if(view==='cal'){cur=parse(date);render()}toast(editing?'Termín upraven':'Termín uložen – '+first+' '+last)};
+['#fFirst','#fLast','#fTel'].forEach(s=>$(s).addEventListener('input',()=>{pickedCid=null;showKnown();suggest()}));
+['#fDate','#fTime','#fDur'].forEach(s=>$(s).addEventListener('input',checkClash));
+$('#sug').onclick=e=>{const b=e.target.closest('[data-cid]');if(!b)return;const c=clients[b.dataset.cid];if(!c)return;pickedCid=b.dataset.cid;
+  $('#fFirst').value=c.first;$('#fLast').value=c.last||'';$('#fTel').value=c.phone||'';$('#sug').hidden=true;showKnown();const f=cliStats(pickedCid).fav;if(f&&!editing)setType(f);$('#fDate').focus()};
+$('#types').onclick=e=>{const b=e.target.closest('[data-t]');if(b)setType(b.dataset.t)};
+$('#dlgX').onclick=$('#fCancel').onclick=()=>dlg.close();
+arm($('#fDel'),'Smazat termín',async()=>{const id=editing;dlg.close();await del(id);toast('Termín smazán')});
+
+/* ---------- ovládání ---------- */
+function render(){$('#vCal').hidden=view!=='cal';$('#vCli').hidden=view!=='cli';$('#tabCal').setAttribute('aria-pressed',view==='cal');$('#tabCli').setAttribute('aria-pressed',view==='cli');
+  if(view==='cal')renderCal();else renderCli()}
+$('#tabCal').onclick=()=>{view='cal';render()};
+$('#tabCli').onclick=()=>{view='cli';render()};
+$('#newBtn').onclick=()=>openForm(null);
+$('#prev').onclick=()=>{cur=addD(cur,mode==='week'?-7:-1);render()};
+$('#next').onclick=()=>{cur=addD(cur,mode==='week'?7:1);render()};
+$('#todayBtn').onclick=()=>{cur=new Date();render()};
+$('#mDay').onclick=()=>{mode='day';render()};$('#mWeek').onclick=()=>{mode='week';render()};
+$('#cal').onclick=e=>{const b=e.target.closest('.ap');if(b){openForm(b.dataset.id);return}
+  const c=e.target.closest('.col');if(!c)return;const y=e.clientY-c.getBoundingClientRect().top,m=+c.dataset.h0*60+Math.floor(y/HP*60/15)*15;openForm(null,{date:c.dataset.date,time:fromMin(m)})};
+document.addEventListener('click',e=>{const r=e.target.closest('#todayList [data-id],#upList [data-id],#cliDetail .hist[data-id]');if(r&&appts[r.dataset.id])openForm(r.dataset.id)});
+$('#cliList').onclick=e=>{const b=e.target.closest('[data-cid]');if(b){selCli=b.dataset.cid;renderCli();if(innerWidth<900)$('#cliDetail').scrollIntoView({behavior:'smooth'})}};
+$('#newCli').onclick=()=>{selCli='new';renderCli();$('#cFirst').focus()};
+$('#q').oninput=renderCli;
+setInterval(()=>{if(view==='cal'&&!dlg.open)renderCal()},60000);
+init();
+}
+</script>
+</body>
+</html>
